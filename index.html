@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ClassNode Control</title>
+  <style>
+    body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; padding: 16px; max-width: 480px; margin: auto; }
+    h2 { text-align: center; color: #38bdf8; margin-bottom: 16px; }
+    .card { background: #1e293b; padding: 16px; border-radius: 12px; margin-bottom: 16px; }
+    label { display: block; font-size: 13px; color: #94a3b8; margin-top: 10px; }
+    input { width: 100%; padding: 10px; margin-top: 4px; border-radius: 8px; border: 1px solid #334155; background: #0f172a; color: #fff; box-sizing: border-box; }
+    .row { display: flex; gap: 10px; }
+    .row div { flex: 1; }
+    button { width: 100%; padding: 12px; margin-top: 16px; border: none; border-radius: 8px; background: #0284c7; color: white; font-weight: bold; font-size: 15px; cursor: pointer; }
+    button:active { background: #0369a1; }
+    .item { display: flex; justify-content: space-between; align-items: center; background: #0f172a; padding: 12px; border-radius: 8px; margin-top: 8px; border-left: 4px solid #38bdf8; }
+    .btn-del { width: auto; margin: 0; padding: 6px 12px; background: #dc2626; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <h2>ClassNode Controller</h2>
+
+  <div class="card">
+    <label>Nama Mata Kuliah</label>
+    <input type="text" id="namaMK" placeholder="Contoh: STRUKTUR DATA">
+    
+    <div class="row">
+      <div>
+        <label>Jam Mulai</label>
+        <input type="time" id="jamMulai">
+      </div>
+      <div>
+        <label>Jam Selesai</label>
+        <input type="time" id="jamSelesai">
+      </div>
+    </div>
+
+    <label>Nama Dosen</label>
+    <input type="text" id="dosen" placeholder="Contoh: Bu Ani">
+
+    <button onclick="tambahJadwal()">Kirim ke ESP32</button>
+  </div>
+
+  <div class="card">
+    <strong>Daftar Jadwal di Cloud</strong>
+    <div id="listJadwal">Memuat data...</div>
+  </div>
+
+  <script>
+    const FIREBASE_BASE_URL = "https://tubes-strukdat-default-rtdb.asia-southeast1.firebasedatabase.app";
+    const NODE_PATH = "jadwal";
+
+    function keMenit(waktuStr) {
+      const [jam, menit] = waktuStr.split(':').map(Number);
+      return jam * 60 + menit;
+    }
+
+    function formatJam(totalMenit) {
+      const j = String(Math.floor(totalMenit / 60)).padStart(2, '0');
+      const m = String(totalMenit % 60).padStart(2, '0');
+      return `${j}:${m}`;
+    }
+
+    async function tambahJadwal() {
+      const namaMK = document.getElementById('namaMK').value.trim();
+      const jamMulai = document.getElementById('jamMulai').value;
+      const jamSelesai = document.getElementById('jamSelesai').value;
+      const dosen = document.getElementById('dosen').value.trim();
+
+      if (!namaMK || !jamMulai || !jamSelesai || !dosen) {
+        alert("Lengkapi semua kolom terlebih dahulu!");
+        return;
+      }
+
+      const data = {
+        namaMK: namaMK.toUpperCase(),
+        mulaiMenit: keMenit(jamMulai),
+        selesaiMenit: keMenit(jamSelesai),
+        dosen: dosen
+      };
+
+      await fetch(`${FIREBASE_BASE_URL}/${NODE_PATH}.json`, {
+        method: 'POST',
+        body: JSON.stringify(data)
+      });
+
+      document.getElementById('namaMK').value = '';
+      document.getElementById('dosen').value = '';
+      muatJadwal();
+    }
+
+    async function hapusJadwal(id) {
+      await fetch(`${FIREBASE_BASE_URL}/${NODE_PATH}/${id}.json`, { method: 'DELETE' });
+      muatJadwal();
+    }
+
+    async function muatJadwal() {
+      const res = await fetch(`${FIREBASE_BASE_URL}/${NODE_PATH}.json`);
+      const data = await res.json();
+      const container = document.getElementById('listJadwal');
+
+      if (!data) {
+        container.innerHTML = "<p style='color:#64748b; font-size:14px;'>Belum ada jadwal tersimpan.</p>";
+        return;
+      }
+
+      container.innerHTML = "";
+      Object.entries(data).forEach(([id, item]) => {
+        container.innerHTML += `
+          <div class="item">
+            <div>
+              <strong>${item.namaMK}</strong><br>
+              <small style="color:#94a3b8;">${formatJam(item.mulaiMenit)} - ${formatJam(item.selesaiMenit)} | ${item.dosen}</small>
+            </div>
+            <button class="btn-del" onclick="hapusJadwal('${id}')">Hapus</button>
+          </div>
+        `;
+      });
+    }
+
+    muatJadwal();
+  </script>
+</body>
+</html>
